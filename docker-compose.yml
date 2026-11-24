@@ -1,0 +1,26 @@
+name: poultryos
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: poultryos-postgres
+    restart: unless-stopped
+    environment:
+      # Bootstrap superuser — used only by the init script below, never by the app.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      TZ: Asia/Tashkent
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates the non-superuser app role + poultryos / poultryos_test databases (first start only).
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U poultryos -d poultryos"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pgdata:
