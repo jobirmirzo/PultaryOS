@@ -22,5 +22,51 @@ services:
       timeout: 5s
       retries: 20
 
+  # ── App in containers (opt-in; plain `docker compose up -d` still starts only Postgres) ──
+  #   docker compose --profile app up -d --build        # migrate, then start the app on :3000
+  #   docker compose run --rm migrate npm run db:seed   # plans, super admin + demo data (once)
+  # Secrets (APP_ENCRYPTION_KEY, CRON_SECRET, SMTP_*) are read from .env.
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      target: migrator
+    image: poultryos-migrate
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://poultryos:poultryos@postgres:5432/poultryos?schema=public&connection_limit=10
+      TZ: Asia/Tashkent
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    profiles: ["app"]
+    build:
+      context: .
+      target: runner
+    image: poultryos-app
+    container_name: poultryos-app
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://poultryos:poultryos@postgres:5432/poultryos?schema=public&connection_limit=10
+      UPLOAD_DIR: /app/uploads
+      TZ: Asia/Tashkent
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
+  uploads:

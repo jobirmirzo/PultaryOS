@@ -1,0 +1,16 @@
+.git
+node_modules
+.next
+out
+uploads
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+tests
+test-results
+docker-compose.yml
+Dockerfile
+.dockerignore
+.DS_Store
