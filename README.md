@@ -37,7 +37,29 @@ npm run db:seed        # SEED_SKIP_DEMO=1 npm run db:seed → plans + super admi
 npm run dev            # http://localhost:3000
 ```
 
-Production: `npm run build && npm start`. Schedule `GET /api/cron/checks` (header `Authorization: Bearer $CRON_SECRET`) every 10–15 minutes — it raises operational alerts (expiry, low stock, overdue orders, cold chain), sends queued webhooks and updates subscription states.
+## Run with Docker (single image)
+
+The `Dockerfile` builds one self-contained image: PostgreSQL 16, the app, migrations, a first-start seed and the scheduled checks.
+
+```bash
+docker build -t poultryos .
+docker run -d --name poultryos --restart unless-stopped \
+  -p 3000:3000 -v poultryos-data:/data \
+  -e APP_URL=https://erp.example.uz \
+  poultryos
+docker logs -f poultryos
+```
+
+- **First start:** creates the database, applies migrations, generates `APP_ENCRYPTION_KEY`, `CRON_SECRET` and the database password (stored in `/data/secrets.env`) and creates the plans and the super admin. The super admin can log in as soon as the app is up. The SAFI demo is then seeded in the background, which takes several minutes. Pass `-e SEED_SKIP_DEMO=1` to skip it, and `-e SEED_ADMIN_EMAIL=… -e SEED_ADMIN_PASSWORD=…` to avoid the default admin login.
+- **Every start:** applies new migrations, then starts the app and calls `/api/cron/checks` every 10 minutes (`CRON_INTERVAL_SECONDS`).
+- **Data:** everything persistent is in the `/data` volume: the database, uploads and secrets. Keep that volume and back it up. Deleting it deletes all data. Only one container may use a volume at a time: a second one waits for the lock on `/data` and then refuses to start (`DATA_LOCK_WAIT`, default 90 s).
+- **Backups:** a `pg_dump` is written to `/data/backups` one hour after start and then daily, keeping the newest 7 (`BACKUP_KEEP`, `0` turns it off). Restore with `docker exec poultryos gosu postgres pg_restore -h /run/postgresql -U postgres -d poultryos --clean --if-exists /data/backups/<file>.dump`.
+- **Health check:** `GET /health` returns 200 when the app and its database answer.
+- **`APP_URL`:** set it to the address users open. Login cookies are marked `Secure` when it starts with `https`, so don't set an `https` URL while users still open the app over plain `http://<ip>:3000`.
+- **Database:** `DATABASE_URL` is ignored. The database listens only inside the container, for a psql shell use `docker exec -it poultryos gosu postgres psql -h /run/postgresql poultryos`.
+- **Hosting panels:** run it as a single container (stop-then-start deploys, not blue-green), port 3000, a persistent volume at `/data`, and sleep/scale-to-zero turned off.
+
+Production without Docker: `npm run build && npm start`. Schedule `GET /api/cron/checks` (header `Authorization: Bearer $CRON_SECRET`) every 10–15 minutes — it raises operational alerts (expiry, low stock, overdue orders, cold chain), sends queued webhooks and updates subscription states.
 
 ## Accounts
 
